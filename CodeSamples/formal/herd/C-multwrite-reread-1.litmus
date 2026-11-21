@@ -1,0 +1,55 @@
+C C-multwrite-reread-1
+
+(*
+ * Result: Sometimes
+ *
+ * Demonstrate synchronization-free concurrent RCU updaters.  Memory leaks
+ * are avoided by having the process that stored a pointer to a given
+ * object clean up once the pointer reads back with some other value,
+ * and then after an RCU grace period.  Each updater process (other than
+ * the one whose object is now reader-accessible) has at most one unused
+ * object in play, but reclaims its obsolete objects over time.
+ *
+ * The problem is that the overwrite might happen after the return from
+ * the call to synchronize_rcu(), so that readers still see o0a.
+ *)
+
+//\begin[snippet][labelbase=ln:formal:C-multwrite-reread-1:whole,commandchars=\%\@\$]
+
+{
+	int o0a=0;
+	int o1a=0;
+	int oiv=0;
+	int *ptr=oiv;			(* \lnlbl[ptr] *)
+}
+
+P0(int **ptr, int *o0a)			//\lnlbl[P0start]
+{
+	int r1;
+
+	rcu_assign_pointer(*ptr, o0a);
+	synchronize_rcu();
+	r1 = READ_ONCE(*ptr);
+	if (r1 != o0a)
+		WRITE_ONCE(*o0a, 1);
+}					//\lnlbl[P0end]
+
+P1(int **ptr, int *o1a)			//\lnlbl[P1start]
+{
+	rcu_assign_pointer(*ptr, o1a);
+}					//\lnlbl[P1end]
+
+P2(int **ptr)				//\lnlbl[P2start]
+{
+	int *r1;
+	int r2;
+
+	rcu_read_lock();		//\lnlbl[rl]
+	r1 = rcu_dereference(*ptr);
+	r2 = READ_ONCE(*r1);
+	rcu_read_unlock();		//\lnlbl[rul]
+}					//\lnlbl[P2end]
+
+//\end[snippet]
+locations [1:r1; ptr; o0a]		(* \lnlbl[locations_] *)
+exists (2:r2=1)				(* \lnlbl[exists_] *)
