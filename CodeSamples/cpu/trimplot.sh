@@ -49,6 +49,8 @@ divisor=5
 pctdelta=10
 pctpeak=10
 pctpeakfilt=10
+tempdia=
+tempdiafile="temporal-diameter.est"
 
 csdir="`pwd | sed -e 's,CodeSamples.*$,CodeSamples,'`"
 . $csdir/functions.bash
@@ -68,6 +70,13 @@ usage () {
 	echo "       --pctdelta percent range extension ($pctdelta)"
 	echo "       --pctpeak percent of peak cutoff ($pctpeak)"
 	echo "       --pctpeakfilt percent weight for next data ($pctpeakfilt)"
+	tempdiadefault="${tempdia}"
+	if test -z "${tempdia}"
+	then
+		tempdiadefault="From ${tempdiafile} file"
+	fi
+	echo "       --tempdia system temporal diameter ($tempdiadefault)"
+	echo "       --tempdiafile temporal diameter file ($tempdiafile)"
 	exit 1
 }
 
@@ -97,6 +106,22 @@ do
 		pctpeakfilt=$2
 		shift
 		;;
+	--tempdia)
+		checkarg --tempdia "(system temporal diameter)" "$#" "$2" '^[0-9]*$' '^--'
+		tempdia=$2
+		tempdiafile=
+		shift
+		;;
+	--tempdiafile)
+		checkarg --tempdiafile "(system temporal diameter)" "$#" "$2" '^[a-zA-Z0-9_/.-]*$' '^--'
+		if test -n "${tempdia}"
+		then
+			echo Cannot specify both --tempdia and --tempdiafile.
+			usage
+		fi
+		tempdiafile="$2"
+		shift
+		;;
 	"")
 		# Ignore empty arguments.
 		;;
@@ -108,7 +133,13 @@ do
 	shift
 done
 
-awk -v pctpeak="$pctpeak" -v pctdelta="$pctdelta" -v divisor="$divisor" -v debugtp=$debugtp -v pctpeakfilt="$pctpeakfilt" '
+tempdiaval="${tempdia}"
+if test -z "${tempdiaval}" && test -n "${tempdiafile}"
+then
+	tempdiaval="`tail -1 "${tempdiafile}" | sed -e 's/^.*://'`"
+fi
+
+awk -v pctpeak="$pctpeak" -v pctdelta="$pctdelta" -v divisor="$divisor" -v debugtp=$debugtp -v pctpeakfilt="$pctpeakfilt" -v tempdiaval="${tempdiaval}" '
 
 # bucket_value(i) returns value at bucket adjusted for ts gaps on either
 # side of that bucket.
@@ -186,25 +217,40 @@ END {
 	if (debugtp)
 		print "debugtp = " debugtp " divisor = " divisor " pctdelta = " pctdelta " pctpeak = " pctpeak " pctpeakfilt = " pctpeakfilt;
 
-	# We cannot do much with a single measurement, so just hand
-	# it right back to them unaltered.
-	if (NR == 1) {
-		print ts[1], ts[1];
-		exit 0;
+	# Find range defined by lack of tempdiaval.
+	if (tempdiaval == "") {
+		tempdiaval = ts[1] < 0 ? -ts[1] : ts[1];
+		tempdiavalmax = ts[NR] < 0 ? -ts[NR] : ts[NR];
+		if (tempdiavalmax > tempdiaval)
+			tempdiaval = tempdiavalmax;
 	}
 
 	# Find the peak based on bucket_value().
 	peak = bucket_value(1);
+	jnr = 1;
 	for (i = 2; i <= NR; i++) {
+		if (ts[i] < -tempdiaval || ts[i] > tempdiaval)
+			continue;
+		j++;
+		if (j1 == "")
+			j1 = i;
+		jnr = i;
 		curval = bucket_value(i);
 		if (curval > peak)
 			peak = curval;
 	}
 
+	# We cannot do much with a single measurement, so just hand
+	# it right back to them unaltered.
+	if (j <= 1) {
+		print ts[jnr], ts[jnr];
+		exit 0;
+	}
+
 	# Find the smallest delta between consecutive timestamps.
 	# This allows us to normalized variable-spaced data.
-	mintsdelta = ts[NR] - ts[1];
-	for (i = 2; i <= NR; i++) {
+	mintsdelta = ts[jnr] - ts[j1];
+	for (i = j1 + 1; i <= jnr; i++) {
 		curtsdelta = ts[i] - ts[i - 1];
 		if (curtsdelta < mintsdelta)
 			mintsdelta = curtsdelta;
@@ -220,12 +266,12 @@ END {
 	# Find the most extreme buckets containing at least the cutoff
 	# value (after digital filtering).
 	curval = bucket_value(1);
-	for (lownr = 2; curval < cutoff && lownr <= NR; lownr++) {
+	for (lownr = j1 + 1; curval < cutoff && lownr <= jnr; lownr++) {
 		curpoint = bucket_value(lownr);
 		curval = (curpoint * pctpeakfilt + curval * (100 - pctpeakfilt)) / 100;
 	}
-	curval = bucket_value(NR);
-	for (highnr = NR - 1; curval < cutoff && highnr >= 1; highnr--) {
+	curval = bucket_value(jnr);
+	for (highnr = jnr - 1; curval < cutoff && highnr >= j1; highnr--) {
 		curpoint = bucket_value(highnr);
 		curval = (curpoint * pctpeakfilt + curval * (100 - pctpeakfilt)) / 100;
 	}
@@ -247,9 +293,9 @@ END {
 	highdeltats = hights + deltats;
 	if (debugtp)
 		print "lowdeltats = " lowdeltats " highdeltats = " highdeltats;
-	for (lowdeltanr = 1; ts[lowdeltanr] < lowdeltats; lowdeltanr++)
+	for (lowdeltanr = j1; ts[lowdeltanr] < lowdeltats; lowdeltanr++)
 		continue;
-	for (highdeltanr = NR; ts[highdeltanr] > highdeltats; highdeltanr--)
+	for (highdeltanr = jnr; ts[highdeltanr] > highdeltats; highdeltanr--)
 		continue;
 
 	# Divide the expanded timestamp range by the divisor, then round
@@ -268,15 +314,15 @@ END {
 
 	# Bound the resulting (low125ts,high125ts) range by the timestamp
 	# range in the input data.
-	if (low125ts < ts[1])
-		low125ts = ts[1];
-	if (high125ts > ts[NR])
-		high125ts = ts[NR];
+	if (low125ts < ts[j1])
+		low125ts = ts[j1];
+	if (high125ts > ts[jnr])
+		high125ts = ts[jnr];
 	if (debugtp)
 		print "After range check: low125ts = " low125ts " high125ts = " high125ts;
 
 	# Accumulate statistics.
-	for (i = 1; i <= NR; i++)
+	for (i = j1; i <= jnr; i++)
 		if (ts[i] >= low125ts) {
 			low125nr = i;
 			break;
@@ -284,16 +330,16 @@ END {
 	low125ignored = 0;
 	for (i = 1; i < low125nr; i++)
 		low125ignored += pdf[i];
-	for (i = NR; i >= 1; i--)
+	for (i = jnr; i >= j1; i--)
 		if (ts[i] <= high125ts) {
 			high125nr = i;
 			break;
 		}
 	high125ignored = 0;
-	for (i = NR; i >= high125nr; i--)
+	for (i = jnr; i > high125nr; i--)
 		high125ignored += pdf[i];
 	if (debugtp)
-		print "NR = " NR " low125nr = " low125nr " high125nr = " high125nr " ts[1] = " ts[1] " ts[NR] = " ts[NR];
+		print "NR = " NR " low125nr = " low125nr " high125nr = " high125nr " ts[j1] = " ts[j1] " ts[jnr] = " ts[jnr];
 
 	# Print result and diagnostics.
 	print low125ts, high125ts, "# Ignored: Buckets: " low125nr - 1 "+" NR - high125nr "=" NR - high125nr + low125nr - 1 " of " NR " Counts: " low125ignored "+" high125ignored "=" low125ignored + high125ignored " of " sum;
