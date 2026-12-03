@@ -70,9 +70,10 @@ DEFINE_PER_THREAD(long long, n_reads_pt);
 DEFINE_PER_THREAD(long long, n_updates_pt);
 
 long long n_reads = 0LL;
-long n_updates = 0L;
+long long n_updates = 0LL;
 atomic_t nthreadsrunning;
 char argsbuf[64];
+DEFINE_SPINLOCK(update_lock);
 
 #define GOFLAG_INIT 0
 #define GOFLAG_RUN  1
@@ -183,7 +184,7 @@ void perftestrun(int nthreads, int nreaders, int nupdaters)
 		n_reads += per_thread(n_reads_pt, t);
 		n_updates += per_thread(n_updates_pt, t);
 	}
-	printf("n_reads: %lld  n_updates: %ld  nreaders: %d  nupdaters: %d duration: %d\n",
+	printf("n_reads: %lld  n_updates: %lld  nreaders: %d  nupdaters: %d duration: %d\n",
 	       n_reads, n_updates, nreaders, nupdaters, duration);
 	printf("ns/read: %g  ns/update: %g\n",
 	       ((duration * 1000*1000*1000.*(double)nreaders) /
@@ -245,7 +246,6 @@ struct rcu_stress {
 	int mbtest;
 };
 
-struct rcu_stress rcu_stress_array[RCU_STRESS_PIPE_LEN];
 struct rcu_stress *rcu_stress_current;
 int rcu_stress_idx = 0;
 
@@ -296,7 +296,9 @@ void *rcu_read_stress_test(void *arg)
 void *rcu_update_stress_test(void *arg)
 {
 	int i;
+	long long nu = 0LL;
 	struct rcu_stress *p;
+	struct rcu_stress rsa[RCU_STRESS_PIPE_LEN] = { };
 
 	while (goflag == GOFLAG_INIT)
 		poll(NULL, 0, 1);
@@ -305,7 +307,7 @@ void *rcu_update_stress_test(void *arg)
 		i = rcu_stress_idx + 1;
 		if (i >= RCU_STRESS_PIPE_LEN)
 			i = 0;
-		p = &rcu_stress_array[i];
+		p = &rsa[i];
 		p->mbtest = 0;
 		smp_mb();
 		p->pipe_count = 0;
@@ -314,10 +316,13 @@ void *rcu_update_stress_test(void *arg)
 		rcu_stress_idx = i;
 		for (i = 0; i < RCU_STRESS_PIPE_LEN; i++)
 			if (i != rcu_stress_idx)
-				rcu_stress_array[i].pipe_count++;
+				rsa[i].pipe_count++;
 		synchronize_rcu();
-		n_updates++;
+		nu++;
 	}
+	spin_lock(&update_lock);
+	n_updates += nu;
+	spin_unlock(&update_lock);
 	rcu_unregister_thread();
 	return NULL;
 }
@@ -340,6 +345,7 @@ void stresstest(int nreaders)
 	int i;
 	int t;
 	long long *p;
+	struct rcu_stress rcu_stress_array; // Initial element: No NULL checks.
 	long long sum;
 
 	init_per_thread(n_reads_pt, 0LL);
@@ -348,12 +354,12 @@ void stresstest(int nreaders)
 		for (i = 0; i <= RCU_STRESS_PIPE_LEN; i++)
 			p[i] = 0LL;
 	}
-	rcu_stress_current = &rcu_stress_array[0];
+	rcu_stress_current = &rcu_stress_array;
 	rcu_stress_current->pipe_count = 0;
 	rcu_stress_current->mbtest = 1;
+	create_thread(rcu_update_stress_test, NULL);
 	for (i = 0; i < nreaders; i++)
 		create_thread(rcu_read_stress_test, NULL);
-	create_thread(rcu_update_stress_test, NULL);
 	for (i = 0; i < 5; i++)
 		create_thread(rcu_fake_update_stress_test, NULL);
 	smp_mb();
@@ -366,7 +372,7 @@ void stresstest(int nreaders)
 	wait_all_threads();
 	for_each_thread(t)
 		n_reads += per_thread(n_reads_pt, t);
-	printf("n_reads: %lld  n_updates: %ld  n_mberror: %d\n",
+	printf("n_reads: %lld  n_updates: %lld  n_mberror: %d\n",
 	       n_reads, n_updates, n_mberror);
 	printf("rcu_stress_count:");
 	for (i = 0; i <= RCU_STRESS_PIPE_LEN; i++) {
