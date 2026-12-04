@@ -393,8 +393,17 @@ void stresstest(int nreaders, int nupdaters)
 
 void usage(int argc, char *argv[])
 {
-	fprintf(stderr, "Usage: %s [nreaders [ perf | rperf | uperf | stress [cpustride] ] ]\n",
-			argv[0]);
+	fprintf(stderr,
+		"Usage: %s [ nreaders [ perf [ cpustride ] ] ]\n", argv[0]);
+	fprintf(stderr,
+		"Usage: %s [ nreaders [ rperf [ cpustride ] ] ]\n", argv[0]);
+	fprintf(stderr,
+		"Usage: %s [ nreaders [ uperf [ cpustride ] ] ]\n", argv[0]);
+	fprintf(stderr,
+		"       %s [ nreaders [ stress ] ]\n", argv[0]);
+	fprintf(stderr,
+		"       %s [ nreaders [ mupd-stress [ nupdaters ] ] ]\n",
+		argv[0]);
 	exit(EXIT_FAILURE);
 }
 
@@ -420,6 +429,8 @@ int main(int argc, char *argv[])
 			uperftest(nreaders, cpustride);
 		else if (strcmp(argv[2], "stress") == 0)
 			stresstest(nreaders, 1);
+		else if (strcmp(argv[2], "mupd-stress") == 0)
+			stresstest(nreaders, cpustride);
 		usage(argc, argv);
 	}
 	perftest(nreaders, cpustride);
