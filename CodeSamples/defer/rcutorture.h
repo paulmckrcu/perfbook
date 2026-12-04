@@ -340,7 +340,7 @@ void *rcu_fake_update_stress_test(void *arg)
 	return NULL;
 }
 
-void stresstest(int nreaders)
+void stresstest(int nreaders, int nupdaters)
 {
 	int i;
 	int t;
@@ -357,7 +357,8 @@ void stresstest(int nreaders)
 	rcu_stress_current = &rcu_stress_array;
 	rcu_stress_current->pipe_count = 0;
 	rcu_stress_current->mbtest = 1;
-	create_thread(rcu_update_stress_test, NULL);
+	for (i = 0; i < nupdaters; i++) // Updaters start and end first.
+		create_thread(rcu_update_stress_test, NULL);
 	for (i = 0; i < nreaders; i++)
 		create_thread(rcu_read_stress_test, NULL);
 	for (i = 0; i < 5; i++)
@@ -418,7 +419,7 @@ int main(int argc, char *argv[])
 		else if (strcmp(argv[2], "uperf") == 0)
 			uperftest(nreaders, cpustride);
 		else if (strcmp(argv[2], "stress") == 0)
-			stresstest(nreaders);
+			stresstest(nreaders, 1);
 		usage(argc, argv);
 	}
 	perftest(nreaders, cpustride);
