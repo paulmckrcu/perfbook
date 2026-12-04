@@ -315,7 +315,8 @@ void *rcu_update_stress_test(void *arg)
 		rcu_assign_pointer(rcu_stress_current, p);
 		rcu_stress_idx = i;
 		for (i = 0; i < RCU_STRESS_PIPE_LEN; i++)
-			if (i != rcu_stress_idx)
+			if (i != rcu_stress_idx ||
+			    rcu_dereference(rcu_stress_current) != p)
 				rsa[i].pipe_count++;
 		synchronize_rcu();
 		nu++;
