@@ -216,6 +216,8 @@ END {
 		if (curval > peak)
 			peak = curval;
 	}
+	if (debugtp)
+		print "ts[j1] = " ts[j1] " ts[jnr] = " ts[jnr];
 
 	# We cannot do much with a single measurement, so just hand
 	# it right back to them unaltered.
@@ -231,15 +233,15 @@ END {
 
 	# Find the most extreme buckets containing at least the cutoff
 	# value.
-	curval = pdf[1];
+	curval = pdf[j1];
 	for (lownr = j1 + 1; curval < cutoff && lownr <= jnr; lownr++) {
-		curpoint = pdf[lownr];
-		curval = (curpoint * pctpeakfilt + curval * (100 - pctpeakfilt)) / 100;
+		if (pdf[lownr] >= cutoff)
+			break;
 	}
 	curval = pdf[jnr];
 	for (highnr = jnr - 1; curval < cutoff && highnr >= j1; highnr--) {
-		curpoint = pdf[highnr];
-		curval = (curpoint * pctpeakfilt + curval * (100 - pctpeakfilt)) / 100;
+		if (pdf[highnr] >= cutoff)
+			break;
 	}
 	if (debugtp)
 		print "lownr = " lownr " highnr = " highnr;
@@ -277,15 +279,6 @@ END {
 	high125ts = roundby(highdeltats, rangets125, 1);
 	if (debugtp)
 		print "Before range check: low125ts = " low125ts " high125ts = " high125ts;
-
-	# Bound the resulting (low125ts,high125ts) range by the timestamp
-	# range in the input data.
-	if (low125ts < ts[j1])
-		low125ts = ts[j1];
-	if (high125ts > ts[jnr])
-		high125ts = ts[jnr];
-	if (debugtp)
-		print "After range check: low125ts = " low125ts " high125ts = " high125ts;
 
 	# Accumulate statistics.
 	for (i = j1; i <= jnr; i++)
