@@ -141,28 +141,6 @@ fi
 
 awk -v pctpeak="$pctpeak" -v pctdelta="$pctdelta" -v divisor="$divisor" -v debugtp=$debugtp -v pctpeakfilt="$pctpeakfilt" -v tempdiaval="${tempdiaval}" '
 
-# bucket_value(i) returns value at bucket adjusted for ts gaps on either
-# side of that bucket.
-function bucket_value(i,  curgap, nsides)
-{
-	curgap = 0.0;
-	nsides = 0.0;
-
-	# Gap below?
-	if (i > 1) {
-		curgap += ts[i] - ts[i - 1];
-		nsides++;
-	}
-
-	# Gap above?
-	if (i < NR) {
-		curgap = ts[i + 1] - ts[i];
-		nsides++;
-	}
-
-	return (pdf[i] * nsides) / curgap;
-}
-
 # round_up_125(v) returns:
 # 	v if exact power of ten, 
 #	Next double power of ten if between,
@@ -225,8 +203,7 @@ END {
 			tempdiaval = tempdiavalmax;
 	}
 
-	# Find the peak based on bucket_value().
-	peak = bucket_value(1);
+	peak = pdf[1];
 	jnr = 1;
 	for (i = 2; i <= NR; i++) {
 		if (ts[i] < -tempdiaval || ts[i] > tempdiaval)
@@ -235,7 +212,7 @@ END {
 		if (j1 == "")
 			j1 = i;
 		jnr = i;
-		curval = bucket_value(i);
+		curval = pdf[i];
 		if (curval > peak)
 			peak = curval;
 	}
@@ -247,32 +224,21 @@ END {
 		exit 0;
 	}
 
-	# Find the smallest delta between consecutive timestamps.
-	# This allows us to normalized variable-spaced data.
-	mintsdelta = ts[jnr] - ts[j1];
-	for (i = j1 + 1; i <= jnr; i++) {
-		curtsdelta = ts[i] - ts[i - 1];
-		if (curtsdelta < mintsdelta)
-			mintsdelta = curtsdelta;
-	}
-	if (debugtp)
-		print "mintsdelta = " mintsdelta;
-
 	# Compute the desired percentage of the peak bucket value.
 	cutoff = peak * pctpeak / 100;
 	if (debugtp)
 		print "peak = " peak " pctpeak = " pctpeak " cutoff = " cutoff;
 
 	# Find the most extreme buckets containing at least the cutoff
-	# value (after digital filtering).
-	curval = bucket_value(1);
+	# value.
+	curval = pdf[1];
 	for (lownr = j1 + 1; curval < cutoff && lownr <= jnr; lownr++) {
-		curpoint = bucket_value(lownr);
+		curpoint = pdf[lownr];
 		curval = (curpoint * pctpeakfilt + curval * (100 - pctpeakfilt)) / 100;
 	}
-	curval = bucket_value(jnr);
+	curval = pdf[jnr];
 	for (highnr = jnr - 1; curval < cutoff && highnr >= j1; highnr--) {
-		curpoint = bucket_value(highnr);
+		curpoint = pdf[highnr];
 		curval = (curpoint * pctpeakfilt + curval * (100 - pctpeakfilt)) / 100;
 	}
 	if (debugtp)
