@@ -246,6 +246,10 @@ END {
 	if (debugtp)
 		print "lownr = " lownr " highnr = " highnr;
 
+	# If we come across more "interesting" computer systems, it will
+	# be necessary to digitally filter outwards from lownr and highnr
+	# to find sufficiently flat areas.  "If".
+
 	# Convert from buckets to the corresponding timestamp values.
 	lowts = ts[lownr];
 	hights = ts[highnr];
