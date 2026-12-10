@@ -168,12 +168,25 @@ while($line = <>) {
     if (eof) {
 	last;
     }
+    if ($extracting == 3) {
+	if ($line =~ /\\fcvon/) {
+	    $extracting = 2;
+	}
+	if ($line =~ /\*\)/ || $line =~ /\*\//) {
+	    $extracting = 2;
+	}
+	next;
+    }
     if ($extracting == 2) {
 	if ($line =~ /$end_re/) {
 	    last;
 	}
 	if ($line =~ /\\fcvexclude/) {
 	    next; # skip this line
+	}
+	if ($line =~ /\\fcvoff/) {
+	    $extracting = 3;
+	    next;
 	}
 	if ($c_src && $line =~ m!$lnlbl_re2!) {
 	    $line = $1 . $esc_bsl . "lnlbl" . $esc_open . $3 . $esc_close . $4 . "\n" ;
