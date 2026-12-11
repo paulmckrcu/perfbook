@@ -9,9 +9,7 @@
 #
 # 1.	Find the peak of the histogram (all values assumed positive).
 # 2.	Find the most extreme buckets having at least --pctpeak times
-#	this peak value, but using digital filtering, with new values
-#	weighted --pctpeakfilt and the current estimate weighted (100 -
-#	--pctpeakfilt).
+#	this peak valu
 # 3.	Take the delta between those two bucket values (the value
 #	corresponding to the bucket, not the number of hits to those
 #	buckets) and extend in both directions by --pctdelta times that
@@ -48,7 +46,6 @@ debugtp=0
 divisor=5
 pctdelta=10
 pctpeak=10
-pctpeakfilt=10
 tempdia=
 tempdiafile="temporal-diameter.est"
 
@@ -69,7 +66,6 @@ usage () {
 	echo "       --divisor full-range divisor ($divisor)"
 	echo "       --pctdelta percent range extension ($pctdelta)"
 	echo "       --pctpeak percent of peak cutoff ($pctpeak)"
-	echo "       --pctpeakfilt percent weight for next data ($pctpeakfilt)"
 	tempdiadefault="${tempdia}"
 	if test -z "${tempdia}"
 	then
@@ -99,11 +95,6 @@ do
 	--pctpeak)
 		checkarg --pctpeak "(percent of peak exclusion)" "$#" "$2" '^[0-9]*$' '^--'
 		pctpeak=$2
-		shift
-		;;
-	--pctpeakfilt)
-		checkarg --pctpeakfilt "(percent weight to next data point)" "$#" "$2" '^[0-9]*$' '^--'
-		pctpeakfilt=$2
 		shift
 		;;
 	--tempdia)
@@ -139,7 +130,7 @@ then
 	tempdiaval="`tail -1 "${tempdiafile}" | sed -e 's/^.*://'`"
 fi
 
-awk -v pctpeak="$pctpeak" -v pctdelta="$pctdelta" -v divisor="$divisor" -v debugtp=$debugtp -v pctpeakfilt="$pctpeakfilt" -v tempdiaval="${tempdiaval}" '
+awk -v pctpeak="$pctpeak" -v pctdelta="$pctdelta" -v divisor="$divisor" -v debugtp=$debugtp -v tempdiaval="${tempdiaval}" '
 
 # round_up_125(v) returns:
 # 	v if exact power of ten, 
@@ -193,7 +184,7 @@ BEGIN {
 END {
 	# Dump arguments if debugging.
 	if (debugtp)
-		print "debugtp = " debugtp " divisor = " divisor " pctdelta = " pctdelta " pctpeak = " pctpeak " pctpeakfilt = " pctpeakfilt;
+		print "debugtp = " debugtp " divisor = " divisor " pctdelta = " pctdelta " pctpeak = " pctpeak;
 
 	# Find range defined by lack of tempdiaval.
 	if (tempdiaval == "") {
