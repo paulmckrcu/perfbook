@@ -1199,6 +1199,12 @@ In short, what is the answer to the eternal question posed by
 
 Unfortunately, the honest answer is that an infinite amount of testing
 is required to attain absolute certainty.
+In fact, those believing that the Halting
+Problem~\cite{AlanMTuring1937HaltingProblem,GeoffreyKPullum2000HaltingProblem}
+affects real-world systems might argue that even a countably infinite
+number of hours of testing would be insufficient.
+But let's soldier on, secure in the knowledge that all real systems are
+finite state machines, and thus outside the scope of the Halting Problem.
 
 \QuickQuiz{
 	Suppose that you had a very large number of systems at your
@@ -1922,12 +1928,13 @@ in state, and so on.
 The corresponding anti-heisenbug is thus simply to make these rare events
 happen much more frequently.
 For example, the TREE03 rcutorture scenario waits only 200~milliseconds
-between CPU-hotplug operations.
+between CPU-hotplug operations, which are normally separated by
+minutes, if not weeks.
 For another example, most of the rcutorture scenarios emulate RCU
 callback flooding every minute.
 For a final example, a memory-management stress test for x86 CPUs might
-do well to frequently transition an aligned 2\,MB block of memory back
-and forth between 2\,MB and 4\,KB pages.
+do well to frequently transition a block of memory back and forth between
+one large page and a group of smaller pages.
 
 Another way to construct an anti-heisenbug for this class of heisenbug
 is to introduce spurious failures.
@@ -1955,6 +1962,47 @@ sequential programs as well as parallel programs.
 	Therefore, when moving to a new software environment, check
 	your assumptions!
 }\QuickQuizEnd
+
+How much less rare?
+
+This depends on the installed base.
+For example, in 2017, the Linux kernel was said to have more than
+20~billion instances running throughout the world.
+In that case, a bug that occurs once every million years on a single system
+will be encountered more than 50 times per day across the installed base.
+A test with a 50\pct\ chance of encountering this bug in a one-hour run
+would need to increase that bug's probability of occurrence by more than
+ten orders of magnitude, which poses a severe challenge to
+today's testing methodologies.
+
+All of this assumes that you have some idea what rare events are important
+and how to make them less rare.
+I have been involved in projects that had relevant rare events as
+diverse as air conditioners (which drew considerable power at startup,
+thus causing the voltage supplied to the computer to momentarily drop
+too low, sometimes resulting in failure), cache state (resulting in
+odd variations in performance and also rare race-condition failures),
+I/O errors (including disk errors, packet loss, and duplicate Ethernet
+MAC addresses), and even porpoises (which could not resist playing with
+our array of transponders by beeping at them, which totally prevented
+our array from fulfilling its purpose as a high-precision acoustic
+positioning and navigation system).
+
+There is therefore no substitute for a deep understanding of the code
+and how it affects and is affected by its environment.
+For but one example, I was blissfully ignorant of the effect of porpoises
+on transponder arrays until a pod of porpoises started playing with our
+array.
+Fortunately, my more-experienced colleagues understood the problem
+and how to solve it, namely by shutting down the transponder array and
+waiting for the porpoises to get bored and swim out of earshot.
+
+What if your software is a first of a kind?
+In that case, I find that a good night's sleep can be a very effective
+debugging tool.
+
+Another effective debugging tool is the near miss discussed in the
+next section.
 
 \subsubsection{Count Near Misses}
 \label{sec:debugging:Count Near Misses}
@@ -2189,7 +2237,12 @@ optimal sequential counterpart.
 And there really are cases where every microsecond matters and every
 nanosecond is needed.
 Therefore, for parallel programs, insufficient performance is just as
-much a bug as is incorrectness.
+much a bug as is incorrectness.\footnote{
+	Those who might otherwise assert that the Halting Problem
+	prohibits performance estimation in the general case are reminded
+	that real-world computer systems all fall into the special
+	case of finite state machines, to which the Halting Problem does
+	not apply.}
 
 \QuickQuizSeries{%
 \QuickQuizB{
@@ -2312,6 +2365,18 @@ effort.
 It is after all important to invest at least a little into the
 application itself~\cite{Gray91}.
 
+It is also important to understand that any performance results, whether
+from a benchmark or the application itself, are summarizing a huge
+mass of complexity in code and data structures down to a few numbers,
+and often to a single solitary number.
+Relying on such a severe summary can be brave to the point of foolishness.
+Even though we can get away with such bravery a surprisingly large
+fraction of the time, abstracting all that code and data away will
+occasionally cause severe problems.
+
+Fortunately, profiling can often help guide the summary in the right
+direction.
+
 \subsection{Profiling}
 \label{sec:debugging:Profiling}
 
@@ -2426,7 +2491,23 @@ to creep in, including:
 	Otherwise, if you are interested in theoretical scalability,
 	use a system with adequate cooling or reduce the CPU clock rate
 	to a level that the cooling system can handle.
+\item	Other confounding factors include data-structure size (where
+	averaging performance results for different sizes might or
+	might not make sense), application configuration (including
+	high-overhead debugging options such as TSAN or lockdep), and
+	variations in hardware (including outright bugs as well as memory
+	and mass-storage error-correction overhead).
 \end{enumerate}
+
+\QuickQuiz{
+	Why not simply control for all of the confounding factors?
+}\QuickQuizAnswer{
+	This is an excellent approach.
+
+	Or it would be an excellent approach if you were aware of all
+	of the confounding factors.
+	And Murphy says that you will not be.
+}\QuickQuizEnd
 
 The first and fourth sources of interference provide conflicting advice,
 which is one sign that we are living in the real world.
@@ -2850,58 +2931,34 @@ situations like the one fancifully depicted in
 \ContributedBy{fig:debugging:Choose Validation Methods Wisely}{Melissa Broussard}
 \end{figure}
 
-A key choice is that of statistics.
-Although the methods described in this chapter work very well most of
-the time, they do have their limitations, courtesy of the Halting
-Problem~\cite{AlanMTuring1937HaltingProblem,GeoffreyKPullum2000HaltingProblem}.
-Fortunately for us, there is a huge number of special cases in which
-we can not only work out whether a program will halt, but also
-estimate how long it will run before halting, as discussed in
-\cref{sec:debugging:Performance Estimation}.
-Furthermore, in cases where a given program might or might not work
-correctly, we can often establish estimates for what fraction of the
-time it will work correctly, as discussed in
-\cref{sec:debugging:Probability and Heisenbugs}.
+% @@@ A key choice is that of statistics.
+% @@@ Furthermore, in cases where a given program might or might not work
+% @@@ correctly, we can often establish estimates for what fraction of the
+% @@@ time it will work correctly, as discussed in
+% @@@ \cref{sec:debugging:Probability and Heisenbugs}.
 
-Nevertheless, unthinking reliance on these estimates is brave to the
-point of foolhardiness.
-After all, we are summarizing a huge mass of complexity in code and
-data structures down to a single solitary number.
-Even though we can get away with such bravery a surprisingly large
-fraction of the time, abstracting all that code and data away will
-occasionally cause severe problems.
 
-One possible problem is variability, where repeated runs give wildly
-different results.
-This problem is often addressed using standard deviation, however, using
-two numbers to summarize the behavior of a large and complex program is
-about as brave as using only one number.
-In computer programming, the surprising thing is that use of the
-mean or the mean and standard deviation are often sufficient.
-Nevertheless, there are no guarantees.
+% @@@ One possible problem is variability, where repeated runs give wildly
+% @@@ different results.
+% @@@ This problem is often addressed using standard deviation, however, using
+% @@@ two numbers to summarize the behavior of a large and complex program is
+% @@@ about as brave as using only one number.
+% @@@ In computer programming, the surprising thing is that use of the
+% @@@ mean or the mean and standard deviation are often sufficient.
+% @@@ Nevertheless, there are no guarantees.
 
-One cause of variation is confounding factors.
-For example, the CPU time consumed by a linked-list search will depend
-on the length of the list.
-Averaging together runs with wildly different list lengths will
-probably not be useful, and adding a standard deviation to the mean
-will not be much better.
-The right thing to do would be control for list length, either by
-holding the length constant or to measure CPU time as a function of
-list length.
+% @@@ One cause of variation is confounding factors.
+% @@@ For example, the CPU time consumed by a linked-list search will depend
+% @@@ on the length of the list.
+% @@@ Averaging together runs with wildly different list lengths will
+% @@@ probably not be useful, and adding a standard deviation to the mean
+% @@@ will not be much better.
+% @@@ The right thing to do would be control for list length, either by
+% @@@ holding the length constant or to measure CPU time as a function of
+% @@@ list length.
 
-Of course, this advice assumes that you are aware of the confounding
-factors, and Murphy says that you will not be.
-I have been involved in projects that had confounding factors as diverse
-as air conditioners (which drew considerable power at startup, thus
-causing the voltage supplied to the computer to momentarily drop too
-low, sometimes resulting in failure), cache state (resulting in odd
-variations in performance), I/O errors (including disk errors, packet
-loss, and duplicate Ethernet MAC addresses), and even porpoises (which
-could not resist playing with an array of transponders, which could be
-otherwise used for high-precision acoustic positioning and navigation).
-And this is but one reason why a good night's sleep is such an effective
-debugging tool.
+% @@@ Of course, this advice assumes that you are aware of the confounding
+% @@@ factors, and Murphy says that you will not be.
 
 In short, validation always will require some measure of the behavior of
 the system.
@@ -2910,15 +2967,12 @@ system, which in turn means that it can be misleading.
 So as the saying goes, ``Be careful.
 It is a real world out there.''
 
-But what if you are working on the Linux kernel, which as of 2017 was
-estimated to have more than 20 billion instances running throughout
-the world?
-In that case, a bug that occurs once every million years on a single system
-will be encountered more than 50 times per day across the installed base.
-A test with a 50\pct\ chance of encountering this bug in a one-hour run
-would need to increase that bug's probability of occurrence by more than
-ten orders of magnitude, which poses a severe challenge to
-today's testing methodologies.
+% @@@ In that case, a bug that occurs once every million years on a single system
+% @@@ will be encountered more than 50 times per day across the installed base.
+% @@@ A test with a 50\pct\ chance of encountering this bug in a one-hour run
+% @@@ would need to increase that bug's probability of occurrence by more than
+% @@@ ten orders of magnitude, which poses a severe challenge to
+% @@@ today's testing methodologies.
 One important tool that can sometimes be applied with good effect to
 such situations is formal verification, the subject of the next chapter,
 and, more speculatively, \cref{sec:future:Formal Regression Testing?}.
